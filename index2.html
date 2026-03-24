@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Voice Particle Visualizer</title>
+<style>
+  body { margin:0; overflow:hidden; background:#000; }
+  canvas { display:block; }
+  #btn {
+    position:absolute;
+    top:20px;
+    left:20px;
+    padding:10px 15px;
+    background:white;
+    border:none;
+    cursor:pointer;
+  }
+</style>
+</head>
+<body>
+<button id="btn">Activate Audio</button>
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+window.addEventListener("resize", ()=>{
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+});
+
+let analyser, dataArray;
+let particles = [];
+
+class Particle {
+  constructor(x,y,size,speed,angle,color){
+    this.x=x;
+    this.y=y;
+    this.size=size;
+    this.speed=speed;
+    this.angle=angle;
+    this.color=color;
+  }
+
+  update(){
+    this.x += Math.cos(this.angle) * this.speed;
+    this.y += Math.sin(this.angle) * this.speed;
+    this.size *= 0.98;
+  }
+
+  draw(){
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+    ctx.fillStyle = this.color;
+    ctx.fill();
+  }
+}
+
+async function startAudio(){
+  const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  const source = audioCtx.createMediaStreamSource(stream);
+
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 512;
+
+  const bufferLength = analyser.frequencyBinCount;
+  dataArray = new Uint8Array(bufferLength);
+
+  source.connect(analyser);
+
+  animate();
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  analyser.getByteFrequencyData(dataArray);
+
+  ctx.fillStyle = "rgba(0,0,0,0.1)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  let avg = dataArray.reduce((a,b)=>a+b)/dataArray.length;
+
+  // generate particles based on sound
+  for(let i=0;i<5;i++){
+    let angle = Math.random()*Math.PI*2;
+    let speed = avg/20;
+    let size = Math.random()*5 + avg/50;
+    let hue = avg * 2;
+
+    particles.push(new Particle(
+      canvas.width/2,
+      canvas.height/2,
+      size,
+      speed,
+      angle,
+      `hsl(${hue},100%,60%)`
+    ));
+  }
+
+  particles.forEach((p,index)=>{
+    p.update();
+    p.draw();
+
+    if(p.size < 0.5) particles.splice(index,1);
+  });
+}
+
+document.getElementById("btn").onclick = startAudio;
+</script>
+
+</body>
+</html>
